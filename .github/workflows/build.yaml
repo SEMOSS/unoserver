@@ -6,6 +6,9 @@ on:
       - main
     tags:
       - "v*.*.*"
+  # Weekly rebuild picks up Debian security fixes with no code change.
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 env:
@@ -39,7 +42,7 @@ jobs:
           LATEST="${{ vars.DOCKER_CONTAINER_SEMOSS }}/${IMAGE_NAME}:latest"
 
           echo "Building Docker image: $IMAGE"
-          docker build -t "$IMAGE" .
+          docker build --pull --no-cache -t "$IMAGE" .
 
           docker tag "$IMAGE" "$LATEST"
 
