@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: unoserver
-          image: container.semoss.org/genai/unoserver:latest
+          image: quay.io/semoss/unoserver:latest
           ports:
             - containerPort: 8080
           resources:

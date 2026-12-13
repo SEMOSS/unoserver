@@ -43,8 +43,12 @@ curl -X POST "http://localhost:8080/convert?to=pdf" \
 ## Deploy
 
 The build workflow publishes a multi-architecture image (`linux/amd64` and
-`linux/arm64`) to `container.semoss.org/genai/unoserver`, tagged with the build
-time and `latest`.
+`linux/arm64`) to `quay.io/semoss/unoserver`, tagged with the build time and
+`latest`:
+
+```sh
+docker pull quay.io/semoss/unoserver:latest
+```
 
 The repository includes basic Kubernetes manifests:
 
