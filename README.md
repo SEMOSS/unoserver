@@ -8,9 +8,41 @@ then serves a simple HTTP API on port `8080`.
 
 ## API
 
-- `GET /health` checks whether `unoserver` is ready.
-- `POST /convert` converts an uploaded file. The optional `to` query parameter
-  controls the output format and defaults to `pdf`.
+- `GET /health` answers `{"ok": true}` while a conversion is running or when
+  `unoserver` answers a ping, otherwise HTTP 503.
+- `POST /convert` converts the file uploaded in the multipart `file` field. The
+  optional `to` query parameter names the output format, such as `pdf` or
+  `docx`, and defaults to `pdf`. The response carries the MIME type of that
+  format.
+
+The format is letters and digits only; anything else gets HTTP 400. Each
+conversion works in its own temporary folder under fixed file names. Only the
+extension of the uploaded name is used, and only when it is letters and digits;
+LibreOffice detects the format of any other file from its contents.
+
+Conversions that arrive together run one after another: `unoserver` converts
+one document at a time, so each conversion waits for its turn inside the API.
+`/health` runs apart from the conversions and keeps answering while they run or
+wait.
+
+`CONVERSION_TIMEOUT_SECONDS` (default `600`, 10 minutes) limits how long one
+conversion may run. A conversion that runs longer fails with HTTP 500 and stops LibreOffice
+and `unoserver`. The container starts them again, and `/health` returns HTTP
+503 until LibreOffice is back. The same happens when LibreOffice stops for any
+other reason, such as a document that needs more memory than the container
+has. Keep the limit at least as long as the time SEMOSS waits for a conversion
+(`UNOSERVER_TIMEOUT_SECONDS`, default `600`).
+
+A failed conversion returns HTTP 500 with the end of `unoconvert`'s error
+output, which names the cause.
+
+The container runs as the unprivileged user `unoserver`, uid `1001` in group
+`0`, the same ids as the SEMOSS images. The code in `/app` is owned by root, and
+no program in the image has a setuid or setgid bit. `tini` runs as process 1,
+passes stop signals to the service and clears finished processes.
+Besides DejaVu and Liberation, it includes Carlito and Caladea, which have the
+same widths as Calibri and Cambria, so converted Office documents keep their
+layout.
 
 ## Run Locally
 
@@ -43,26 +75,21 @@ curl -X POST "http://localhost:8080/convert?to=pdf" \
 ## Deploy
 
 The build workflow publishes a multi-architecture image (`linux/amd64` and
-`linux/arm64`) to `quay.io/semoss/unoserver`, tagged with the build time and
-`latest`:
+`linux/arm64`) to `quay.io/semoss/unoserver`, tagged with the build date
+(`yyyy-mm-dd`) and `latest`:
 
 ```sh
 docker pull quay.io/semoss/unoserver:latest
 ```
 
-The repository includes basic Kubernetes manifests:
-
-```sh
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
-```
-
-Before applying them, update the image in `deployment.yaml` to point at your
-registry.
+The Kubernetes manifests live in
+[SEMOSS-deployment](https://github.com/SEMOSS/SEMOSS-deployment), under
+`optional-services/semoss-maintained/unoserver/`.
 
 ## Files
 
 - `server.py` defines the FastAPI application.
-- `entrypoint.sh` starts `unoserver` and then `uvicorn`.
-- `Dockerfile` builds the LibreOffice-based runtime image.
-- `deployment.yaml` and `service.yaml` provide a basic Kubernetes deployment.
+- `entrypoint.sh` starts `unoserver`, starts it again whenever it exits, and
+  then starts `uvicorn`.
+- `Dockerfile` builds the LibreOffice-based runtime image, with `tini` as its
+  entrypoint.
