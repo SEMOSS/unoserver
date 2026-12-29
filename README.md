@@ -72,6 +72,36 @@ curl -X POST "http://localhost:8080/convert?to=pdf" \
   --output example.pdf
 ```
 
+## Python Packages
+
+`pyproject.toml` lists the Python packages the service uses and the versions it
+accepts. `uv.lock` names the exact version and the hash of each of them and of
+every package they bring in. The image installs exactly what `uv.lock` holds,
+so building the same commit again gives the same Python packages. The build
+stops when a download does not match its hash, or when `uv.lock` does not match
+`pyproject.toml`.
+
+LibreOffice, Python and `python3-uno`, the library that talks to LibreOffice,
+come from Debian, in the newest version Debian has at build time. The packages
+from `uv.lock` go into the virtual environment `/app/.venv`, which uses Debian's
+Python and also sees `python3-uno`.
+
+After a change in `pyproject.toml`, bring `uv.lock` up to date (needs
+[uv](https://docs.astral.sh/uv/) 0.14 or newer):
+
+```sh
+uv lock
+```
+
+Move every package to the newest version `pyproject.toml` accepts:
+
+```sh
+uv lock --upgrade
+```
+
+uv only takes releases that are at least a week old. `pyproject.toml` shows how
+to make an exception for a security fix that cannot wait.
+
 ## Deploy
 
 The build workflow publishes a multi-architecture image (`linux/amd64` and
@@ -93,3 +123,5 @@ The Kubernetes manifests live in
   then starts `uvicorn`.
 - `Dockerfile` builds the LibreOffice-based runtime image, with `tini` as its
   entrypoint.
+- `pyproject.toml` lists the Python packages, and `uv.lock` holds the exact
+  versions the image installs.

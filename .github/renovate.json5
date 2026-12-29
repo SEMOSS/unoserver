@@ -1,0 +1,90 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+  enabledManagers: ["dockerfile", "pep621", "pyenv", "github-actions", "custom.regex"],
+
+  // One batch a week, at most 100 open PRs. An hourly limit of 0 lets the whole batch open together.
+  timezone: "America/New_York",
+  schedule: ["before 8am on monday"],
+  prConcurrentLimit: 100,
+  prHourlyLimit: 0,
+
+  // Wait a week after a release, so a bad or hijacked version is usually pulled before it is proposed.
+  // Security fixes skip this wait and the schedule.
+  minimumReleaseAge: "7 days",
+  // uv has the same wait of its own, set in pyproject.toml, and that one holds for security fixes too. A fix that
+  // cannot wait needs the exception described there.
+  vulnerabilityAlerts: { labels: ["security"] },
+
+  // Refreshes uv.lock within the ranges pyproject.toml allows. This is how fixes reach the packages that our packages
+  // bring in.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ["before 8am on monday"],
+  },
+
+  // Shown in every PR
+  prBodyNotes: ["Merging publishes the image as `latest`, so merge only when both `Check image` checks are green. They build the image and try it out."],
+
+  customManagers: [
+    {
+      description: "The Ubuntu version of the build machines",
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["runner: (?<depName>ubuntu)-(?<currentValue>\\d+\\.\\d+)"],
+      datasourceTemplate: "github-runners",
+      versioningTemplate: "docker",
+    },
+  ],
+
+  // Later rules win over earlier ones.
+  packageRules: [
+    {
+      description: "Major versions wait on the dashboard until someone ticks them",
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
+    },
+    {
+      matchDatasources: ["github-tags", "github-runners"],
+      groupName: "github actions",
+    },
+
+    // The base image
+    {
+      description: "Reads the tag as a Debian release name plus `-slim`, so the next stable Debian is offered. Rebuilding the image picks up the patches of the current one",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["debian"],
+      versionCompatibility: "^(?<version>[a-z]+)(?<compatibility>-slim)$",
+      versioning: "debian",
+      prBodyNotes: [
+        "LibreOffice and Python come from Debian, so both change with it. Convert a few Word, Excel and PowerPoint files before merging.",
+        "Set .python-version, and the Python limit in .github/renovate.json5, to the Python of the new Debian.",
+      ],
+    },
+
+    // Python
+    {
+      description: "The image runs the Python of Debian 13, which is 3.13. LibreOffice's Python library is built for that one",
+      matchPackageNames: ["python"],
+      allowedVersions: "<3.14",
+    },
+    {
+      description: "The image installs what uv.lock holds. An update inside the range in pyproject.toml changes only uv.lock, any other changes both files",
+      matchDepTypes: ["project.dependencies"],
+      rangeStrategy: "update-lockfile",
+    },
+    {
+      matchDepTypes: ["project.dependencies"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "python packages",
+    },
+    {
+      description: "Below 1.0 a minor release can break things, so it waits like a major and stays out of the group. This covers uv in the Dockerfile too",
+      matchDatasources: ["pypi", "docker"],
+      matchCurrentVersion: "/^0\\./",
+      matchUpdateTypes: ["minor"],
+      groupName: null,
+      dependencyDashboardApproval: true,
+    },
+  ],
+}

@@ -1,12 +1,21 @@
 [project]
-name = "unoserver"
+name = "unoserver-api"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
+# `~=1.2.3` accepts 1.2.x from 1.2.3 on, and `~=1.2` accepts 1.x from 1.2 on.
+# uv.lock names the exact version that goes into the image.
 dependencies = [
-    "fastapi[standard]>=0.136.3",
-    "pydantic>=2.13.4",
-    "python-multipart>=0.0.30",
-    "uvicorn[standard]>=0.48.0",
+    "fastapi~=0.168.0",
+    "python-multipart~=0.0.37",
+    "unoserver~=3.7",
+    "uvicorn[standard]~=0.58.0",
 ]
+
+[tool.uv]
+# uv only takes releases that are at least a week old, for these packages and
+# for the ones they bring in. A security fix that cannot wait that long gets an
+# exception below this line until it is a week old, for example:
+# exclude-newer-package = { starlette = false }
+exclude-newer = "7 days"
